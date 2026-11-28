@@ -61,6 +61,7 @@ export function crearUsuario(payload) {
   const rut = String(payload?.rut || '').trim();
   const rol = String(payload?.rol || 'user').trim();
   const cargo = String(payload?.cargo || '').trim();
+  const escuela = String(payload?.escuela || '').trim();
   const password = String(payload?.password || '').trim();
 
   if (!nombre || !rut) {
@@ -69,11 +70,53 @@ export function crearUsuario(payload) {
 
   const body = { nombre, rut, rol };
   if (cargo) body.cargo = cargo;
+  if (escuela) body.escuela = escuela;
   if (password) body.password = password;
 
   return llamarAPI('crear_usuario', {
     method: 'POST',
     body
+  });
+}
+
+export function actualizarUsuario(payload) {
+  const id = Number(payload?.id);
+  const nombre = String(payload?.nombre || '').trim();
+  const rut = String(payload?.rut || '').trim();
+  const rol = String(payload?.rol || 'user').trim();
+  const cargo = String(payload?.cargo || '').trim();
+  const escuela = String(payload?.escuela || '').trim();
+  const password = String(payload?.password || '').trim();
+
+  if (!id || !nombre || !rut) {
+    return Promise.reject(new Error('ID, nombre y RUT son obligatorios para actualizar.'));
+  }
+
+  const body = {
+    id,
+    nombre,
+    rut,
+    rol,
+    cargo: cargo || null,
+    escuela: escuela || null
+  };
+  if (password) body.password = password;
+
+  return llamarAPI('actualizar_usuario', {
+    method: 'POST',
+    body
+  });
+}
+
+export function eliminarUsuario(id) {
+  const userId = Number(id);
+  if (!userId) {
+    return Promise.reject(new Error('ID de usuario no válido.'));
+  }
+
+  return llamarAPI('eliminar_usuario', {
+    method: 'POST',
+    body: { id: userId }
   });
 }
 

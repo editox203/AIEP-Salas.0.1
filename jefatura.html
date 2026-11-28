@@ -16,14 +16,14 @@
     <div class="heading">
       <div class="eyebrow">Panel Administrativo</div>
       <h1>Revisión de Administración</h1>
-      <p>Navega por pestañas para resolver tickets por categoría, crear usuarios, ver el calendario de hoy y reservas de mañana, exportar PDF con gráficos e IA, usar el chat privado o revisar logs.</p>
+      <p>Navega por pestañas para resolver tickets por categoría, gestionar usuarios (CRUD), ver el calendario de hoy y reservas de mañana, exportar PDF con gráficos e IA, usar el chat privado o revisar logs.</p>
     </div>
 
     <div id="aviso" class="notice" role="status" hidden></div>
 
     <nav class="tabs" role="tablist" aria-label="Secciones Administración">
       <button type="button" class="tab-btn active" data-tab="tab-tickets">Tickets por Categoría</button>
-      <button type="button" class="tab-btn" data-tab="tab-usuarios">Crear Usuario</button>
+      <button type="button" class="tab-btn" data-tab="tab-usuarios">Gestión Usuarios (CRUD)</button>
       <button type="button" class="tab-btn" data-tab="tab-salas-reserva">Calendario y Reserva Mañana</button>
       <button type="button" class="tab-btn" data-tab="tab-reportes-ia">Reporte PDF e IA</button>
       <button type="button" class="tab-btn" data-tab="tab-chat">Chat privado</button>
@@ -43,8 +43,9 @@
     </section>
 
     <section id="tab-usuarios" class="panel tab-panel" hidden>
-      <h2>Crear nuevo usuario</h2>
+      <h2 id="titulo-form-usuario">Crear nuevo usuario</h2>
       <form id="form-crear-usuario" style="margin-bottom: 24px;">
+        <input id="usuario-edit-id" type="hidden" value="">
         <div class="field">
           <label for="usuario-nombre">Nombre completo</label>
           <input id="usuario-nombre" type="text" placeholder="Ej: Francisca Rojas Soto" required>
@@ -65,9 +66,18 @@
           <label for="usuario-cargo">Cargo / Área (opcional)</label>
           <input id="usuario-cargo" type="text" placeholder="Ej: Docente Laboratorio / Coordinación Sede Ejército">
         </div>
+        <div class="field">
+          <label for="usuario-escuela">Escuela / Sede (opcional)</label>
+          <input id="usuario-escuela" type="text" placeholder="Ej: Escuela de Informática · Barrio Universitario">
+        </div>
+        <div class="field">
+          <label id="label-usuario-password" for="usuario-password">Contraseña (opcional al crear; por defecto Aiep2026!)</label>
+          <input id="usuario-password" type="password" placeholder="Déjala vacía para mantener la actual al editar">
+        </div>
         <div class="button-row">
           <button class="button" type="submit" id="btn-guardar-usuario">Registrar usuario</button>
-          <button class="button secondary" type="reset">Limpiar</button>
+          <button class="button secondary" type="button" id="btn-cancelar-edicion-usuario" hidden>Cancelar edición</button>
+          <button class="button secondary" type="reset" id="btn-limpiar-usuario">Limpiar</button>
         </div>
       </form>
 
@@ -212,7 +222,6 @@
         <button type="button" class="log-filter-btn" data-filtro-accion="CREAR_TICKET">Crear ticket</button>
         <button type="button" class="log-filter-btn" data-filtro-accion="DERIVAR_TICKET">Derivar</button>
         <button type="button" class="log-filter-btn" data-filtro-accion="APROBAR_TICKET">Aprobar</button>
-        <button type="button" class="log-filter-btn" data-filtro-accion="RECHAZAR_TICKET">Rechazar</button>
         <button type="button" class="log-filter-btn" data-filtro-accion="OTROS">Otros</button>
       </div>
       <div id="lista-logs" class="log-groups"><div class="empty">Cargando logs…</div></div>
@@ -224,6 +233,7 @@
       verificarAcceso, cerrarSesion, obtenerTickets, resolverTicketAdmin,
       generarReporteIA, obtenerCalendarioSalas, reservarSalaManana,
       obtenerReportes, obtenerLogs, obtenerUsuarios, crearUsuario,
+      actualizarUsuario, eliminarUsuario,
       obtenerMensajesPrivados, enviarMensajePrivado
     } from './js/supabase-ajax.js';
     import { escucharTiempoReal } from './js/supabase-socket.js';
@@ -246,8 +256,12 @@
 
     const bandeja = document.querySelector('#bandeja-jefatura');
     const filtrosCatEl = document.querySelector('#filtros-categoria-tickets');
+    const tituloFormUsuario = document.querySelector('#titulo-form-usuario');
     const formCrearUsuario = document.querySelector('#form-crear-usuario');
+    const inputUsuarioEditId = document.querySelector('#usuario-edit-id');
     const btnGuardarUsuario = document.querySelector('#btn-guardar-usuario');
+    const btnCancelarEdicionUsuario = document.querySelector('#btn-cancelar-edicion-usuario');
+    const labelUsuarioPassword = document.querySelector('#label-usuario-password');
     const listaUsuariosAdminEl = document.querySelector('#lista-usuarios-admin');
     const contenedorCalendario = document.querySelector('#calendario-salas');
     const fechasCalendario = document.querySelector('#fechas-calendario');
@@ -319,8 +333,7 @@
     const ACCIONES_CONOCIDAS = [
       { key: 'CREAR_TICKET', titulo: 'Crear ticket', badgeClass: 'open' },
       { key: 'DERIVAR_TICKET', titulo: 'Derivar a Administración', badgeClass: 'escalated' },
-      { key: 'APROBAR_TICKET', titulo: 'Aprobar ticket', badgeClass: 'accepted' },
-      { key: 'RECHAZAR_TICKET', titulo: 'Rechazar ticket', badgeClass: 'rejected' }
+      { key: 'APROBAR_TICKET', titulo: 'Aprobar ticket', badgeClass: 'accepted' }
     ];
 
     function categoriaLog(accion) {
@@ -385,16 +398,18 @@
       const hayFiltroBusqueda = Boolean(queryTexto || fechaExacta);
       btnLimpiarBusquedaLogs.hidden = !hayFiltroBusqueda;
 
-      if (!logsCache.length) {
+      const logsSinRechazo = logsCache.filter(l => String(l.accion || '').toUpperCase() !== 'RECHAZAR_TICKET');
+
+      if (!logsSinRechazo.length) {
         contenedorLogs.innerHTML = '<div class="empty">No hay logs registrados.</div>';
         estadoBusquedaLogsEl.textContent = 'Sin registros en la base de datos.';
         return;
       }
 
-      const filtradosPorBusqueda = logsCache.filter(l => coincideBusquedaLog(l, queryTexto, fechaExacta));
+      const filtradosPorBusqueda = logsSinRechazo.filter(l => coincideBusquedaLog(l, queryTexto, fechaExacta));
 
       estadoBusquedaLogsEl.textContent = hayFiltroBusqueda
-        ? `Mostrando ${filtradosPorBusqueda.length} de ${logsCache.length} registro${logsCache.length === 1 ? '' : 's'} para la búsqueda.`
+        ? `Mostrando ${filtradosPorBusqueda.length} de ${logsSinRechazo.length} registro${logsSinRechazo.length === 1 ? '' : 's'} para la búsqueda.`
         : 'Escribe una fecha (DD-MM-AAAA / AAAA-MM-DD) o elige un día en el calendario.';
 
       if (!filtradosPorBusqueda.length) {
@@ -560,40 +575,129 @@
       dibujar();
     }
 
+    function resetearFormularioUsuario() {
+      inputUsuarioEditId.value = '';
+      formCrearUsuario.reset();
+      tituloFormUsuario.textContent = 'Crear nuevo usuario';
+      btnGuardarUsuario.textContent = 'Registrar usuario';
+      btnCancelarEdicionUsuario.hidden = true;
+      labelUsuarioPassword.textContent = 'Contraseña (opcional al crear; por defecto Aiep2026!)';
+      document.querySelector('#usuario-password').placeholder = 'Ej: Aiep2026! (opcional)';
+    }
+
+    btnCancelarEdicionUsuario.addEventListener('click', resetearFormularioUsuario);
+    formCrearUsuario.addEventListener('reset', () => {
+      setTimeout(() => {
+        if (!inputUsuarioEditId.value) {
+          tituloFormUsuario.textContent = 'Crear nuevo usuario';
+          btnGuardarUsuario.textContent = 'Registrar usuario';
+        }
+      }, 0);
+    });
+
+    function iniciarEdicionUsuario(usuario) {
+      inputUsuarioEditId.value = String(usuario.id);
+      document.querySelector('#usuario-nombre').value = usuario.nombre || '';
+      document.querySelector('#usuario-rut').value = usuario.rut || '';
+      document.querySelector('#usuario-rol').value = usuario.rol || 'user';
+      document.querySelector('#usuario-cargo').value = usuario.cargo || '';
+      document.querySelector('#usuario-escuela').value = usuario.escuela || '';
+      document.querySelector('#usuario-password').value = '';
+      document.querySelector('#usuario-password').placeholder = 'Déjala vacía para mantener la actual';
+      labelUsuarioPassword.textContent = 'Nueva contraseña (opcional al editar)';
+      tituloFormUsuario.textContent = `Editando usuario #${usuario.id} (${usuario.nombre})`;
+      btnGuardarUsuario.textContent = 'Guardar cambios';
+      btnCancelarEdicionUsuario.hidden = false;
+      formCrearUsuario.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function dibujarListaUsuariosAdmin() {
       if (!usuariosCache.length) {
         listaUsuariosAdminEl.innerHTML = '<div class="empty">No hay usuarios registrados.</div>';
         return;
       }
-      listaUsuariosAdminEl.innerHTML = usuariosCache.map(u => `
-        <article class="ticket">
-          <div class="ticket-top">
-            <div>
-              <h3>${esc(u.nombre)}</h3>
-              <p class="muted">RUT: ${esc(u.rut || '-')} · ID: #${esc(u.id)}${u.cargo ? ` · Cargo: ${esc(u.cargo)}` : ''}</p>
+      listaUsuariosAdminEl.innerHTML = usuariosCache.map(u => {
+        const esUsuarioActual = Number(u.id) === Number(sesion.id);
+        return `
+          <article class="ticket">
+            <div class="ticket-top">
+              <div>
+                <h3>${esc(u.nombre)}</h3>
+                <p class="muted">RUT: ${esc(u.rut || '-')} · ID: #${esc(u.id)}${u.cargo ? ` · Cargo: ${esc(u.cargo)}` : ''}${u.escuela ? ` · Escuela: ${esc(u.escuela)}` : ''}</p>
+              </div>
+              <span class="badge ${esc(badgeRolClase(u.rol))}">${esc(rolLegible(u.rol))}</span>
             </div>
-            <span class="badge ${esc(badgeRolClase(u.rol))}">${esc(rolLegible(u.rol))}</span>
-          </div>
-        </article>
-      `).join('');
+            <div class="button-row" style="margin-top:10px;">
+              <button type="button" class="button secondary" data-editar-usuario="${esc(u.id)}">Editar</button>
+              <button type="button" class="button danger" data-borrar-usuario="${esc(u.id)}" ${esUsuarioActual ? 'disabled title="No puedes eliminar tu propia sesión activa"' : ''}>Borrar</button>
+            </div>
+          </article>
+        `;
+      }).join('');
     }
+
+    listaUsuariosAdminEl.addEventListener('click', async e => {
+      const btnEditar = e.target.closest('[data-editar-usuario]');
+      if (btnEditar) {
+        const usr = usuariosCache.find(u => String(u.id) === String(btnEditar.dataset.editarUsuario));
+        if (usr) iniciarEdicionUsuario(usr);
+        return;
+      }
+
+      const btnBorrar = e.target.closest('[data-borrar-usuario]');
+      if (!btnBorrar) return;
+      const userId = Number(btnBorrar.dataset.borrarUsuario);
+      const usr = usuariosCache.find(u => Number(u.id) === userId);
+      const nombreUsr = usr?.nombre || `Usuario #${userId}`;
+
+      if (!window.confirm(`¿Seguro que deseas borrar a "${nombreUsr}" (${usr?.rut || 'sin RUT'})? Esta acción no se puede deshacer.`)) {
+        return;
+      }
+
+      btnBorrar.disabled = true;
+      try {
+        await eliminarUsuario(userId);
+        if (String(inputUsuarioEditId.value) === String(userId)) {
+          resetearFormularioUsuario();
+        }
+        avisoTexto(`Usuario "${nombreUsr}" eliminado correctamente.`, 'success');
+        await cargarProfesoresYChat();
+        dibujarListaUsuariosAdmin();
+      } catch (err) {
+        avisoTexto(err.message || 'No se pudo eliminar el usuario.', 'error');
+        btnBorrar.disabled = false;
+      }
+    });
 
     formCrearUsuario.addEventListener('submit', async e => {
       e.preventDefault();
+      const editId = inputUsuarioEditId.value.trim();
       const nombre = document.querySelector('#usuario-nombre').value.trim();
       const rut = document.querySelector('#usuario-rut').value.trim();
       const rol = document.querySelector('#usuario-rol').value;
       const cargo = document.querySelector('#usuario-cargo').value.trim();
+      const escuela = document.querySelector('#usuario-escuela').value.trim();
+      const password = document.querySelector('#usuario-password').value.trim();
 
       btnGuardarUsuario.disabled = true;
       try {
-        const creado = await crearUsuario({ nombre, rut, rol, cargo });
-        avisoTexto(`Usuario "${creado.nombre}" creado correctamente con rol ${rolLegible(creado.rol)}.`, 'success');
-        formCrearUsuario.reset();
+        if (editId) {
+          const actualizado = await actualizarUsuario({ id: Number(editId), nombre, rut, rol, cargo, escuela, password });
+          if (Number(actualizado.id) === Number(sesion.id)) {
+            const nuevaSesion = { ...sesion, ...actualizado };
+            sessionStorage.setItem('sesionAiep', JSON.stringify(nuevaSesion));
+          }
+          avisoTexto(`Usuario "${actualizado.nombre}" actualizado correctamente.`, 'success');
+          resetearFormularioUsuario();
+        } else {
+          const creado = await crearUsuario({ nombre, rut, rol, cargo, escuela, password });
+          avisoTexto(`Usuario "${creado.nombre}" creado correctamente con rol ${rolLegible(creado.rol)}.`, 'success');
+          resetearFormularioUsuario();
+        }
         await cargarProfesoresYChat();
         dibujarListaUsuariosAdmin();
       } catch (err) {
-        avisoTexto(err.message || 'No se pudo registrar el usuario.', 'error');
+        avisoTexto(err.message || 'No se pudo guardar el usuario.', 'error');
       } finally {
         btnGuardarUsuario.disabled = false;
       }
@@ -659,6 +763,9 @@
         }
 
         contactosCache = lista.filter(u => Number(u.id) !== Number(sesion.id));
+        if (contactoActivoId && !contactosCache.some(u => String(u.id) === String(contactoActivoId))) {
+          contactoActivoId = '';
+        }
         if (!contactoActivoId && contactosCache.length) {
           contactoActivoId = String(contactosCache[0].id);
         }

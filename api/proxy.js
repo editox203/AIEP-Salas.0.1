@@ -2,7 +2,7 @@
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', true);
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,POST,PUT');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,POST,PUT,DELETE');
   res.setHeader('Access-Control-Allow-Headers', 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-Type, Date, X-Api-Version');
 
   if (req.method === 'OPTIONS') {
@@ -129,10 +129,73 @@ export default async function handler(req, res) {
 
         const creado = await llamarSupabase('/usuarios', 'POST', nuevoRegistro);
         const usuarioObj = Array.isArray(creado) ? creado[0] : creado;
-
-        // Excluir password de la respuesta
         const { password: _omitida, ...usuarioSeguro } = usuarioObj || {};
         return res.status(201).json(usuarioSeguro);
+      }
+
+      case 'actualizar_usuario': {
+        if (req.method !== 'POST' && req.method !== 'PATCH' && req.method !== 'PUT') {
+          return res.status(405).json({ error: 'Método no permitido para actualizar_usuario.' });
+        }
+
+        const { id, nombre, rut, rol, cargo, escuela, password } = req.body || {};
+        const userId = Number(id);
+        const nombreLimpio = String(nombre || '').trim();
+        const rutLimpio = String(rut || '').trim();
+        const rolLimpio = String(rol || 'user').trim();
+        const cargoLimpio = String(cargo || '').trim() || null;
+        const escuelaLimpia = String(escuela || '').trim() || null;
+        const claveLimpia = String(password || '').trim();
+
+        if (!userId || !nombreLimpio || !rutLimpio) {
+          return res.status(400).json({ error: 'Faltan ID, nombre o RUT para actualizar el usuario.' });
+        }
+
+        const rolesPermitidos = new Set(['user', 'admin', 'superadmin']);
+        if (!rolesPermitidos.has(rolLimpio)) {
+          return res.status(400).json({ error: 'Rol no válido. Usa user, admin o superadmin.' });
+        }
+
+        const duplicados = await llamarSupabase(
+          `/usuarios?rut=eq.${encodeURIComponent(rutLimpio)}&id=neq.${userId}&select=id,rut`
+        );
+        if (Array.isArray(duplicados) && duplicados.length > 0) {
+          return res.status(409).json({ error: `Otro usuario ya utiliza el RUT ${rutLimpio}.` });
+        }
+
+        const cambios = {
+          nombre: nombreLimpio,
+          rut: rutLimpio,
+          rol: rolLimpio,
+          cargo: cargoLimpio,
+          escuela: escuelaLimpia
+        };
+        if (claveLimpia) {
+          cambios.password = claveLimpia;
+        }
+
+        const actualizado = await llamarSupabase(`/usuarios?id=eq.${userId}`, 'PATCH', cambios);
+        const usuarioObj = Array.isArray(actualizado) ? actualizado[0] : actualizado;
+        if (!usuarioObj) {
+          return res.status(404).json({ error: 'Usuario no encontrado.' });
+        }
+
+        const { password: _omitida, ...usuarioSeguro } = usuarioObj;
+        return res.status(200).json(usuarioSeguro);
+      }
+
+      case 'eliminar_usuario': {
+        if (req.method !== 'POST' && req.method !== 'DELETE') {
+          return res.status(405).json({ error: 'Método no permitido para eliminar_usuario.' });
+        }
+
+        const userId = Number(req.body?.id ?? req.query?.id);
+        if (!userId) {
+          return res.status(400).json({ error: 'Falta el ID del usuario a eliminar.' });
+        }
+
+        await llamarSupabase(`/usuarios?id=eq.${userId}`, 'DELETE');
+        return res.status(200).json({ ok: true, id: userId });
       }
 
       case 'mensajes_privados': {
