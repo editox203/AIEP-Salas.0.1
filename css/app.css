@@ -267,6 +267,86 @@ body {
   line-height: 1.45;
 }
 
+/* Buscador estilo Google para logs */
+.google-search-wrap {
+  margin: 12px 0 16px;
+}
+
+.google-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  border: 1px solid #dfe1e5;
+  border-radius: 999px;
+  padding: 8px 14px 8px 18px;
+  box-shadow: 0 2px 8px rgba(32, 33, 36, 0.08);
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.google-search-bar:hover,
+.google-search-bar:focus-within {
+  box-shadow: 0 4px 14px rgba(32, 33, 36, 0.15);
+  border-color: rgba(223, 225, 229, 0);
+}
+
+.google-search-input {
+  flex: 1;
+  min-width: 140px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: #172033;
+}
+
+.google-search-divider {
+  width: 1px;
+  height: 22px;
+  background: #e4e8f0;
+  flex-shrink: 0;
+}
+
+.google-search-date {
+  border: 0;
+  outline: none;
+  background: #f4f6fa;
+  color: #38445a;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font: 500 12.5px 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.google-search-date:focus {
+  background: #eef2ff;
+  color: var(--blue);
+}
+
+.google-search-clear {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #70757a;
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.google-search-clear:hover {
+  background: #f1f3f4;
+  color: #172033;
+}
+
+.google-search-hint {
+  margin: 6px 0 0 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 /* Agrupaciones y filtros (Logs por acción y Tickets por categoría) */
 .log-filters {
   display: flex;
@@ -755,6 +835,14 @@ body {
   }
   .wsp-contacts {
     max-height: 130px;
+  }
+  .google-search-bar {
+    flex-wrap: wrap;
+    border-radius: 18px;
+    padding: 10px 12px;
+  }
+  .google-search-divider {
+    display: none;
   }
 }
 
