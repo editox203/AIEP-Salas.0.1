@@ -379,13 +379,14 @@
     }
 
     function tarjetaLog(l) {
+      const refTicket = l.ticket_id ? ` · Ticket #${esc(l.ticket_id)}` : '';
       return `
         <article class="ticket">
           <div class="ticket-top">
             <div>
-              <h3>${esc(l.accion)} · Ticket #${esc(l.ticket_id ?? '-')}</h3>
+              <h3>${esc(l.accion)}${refTicket}</h3>
               <p>${esc(l.detalles || '')}</p>
-              <p class="muted">Por: ${esc(l.usuario?.nombre ?? `Usuario #${l.usuario_id}`)} · ${l.fecha_hora ? new Date(l.fecha_hora).toLocaleString('es-CL') : ''}</p>
+              <p class="muted">Por: ${esc(l.usuario?.nombre ?? `Usuario #${l.usuario_id ?? '-'}`)} · ${l.fecha_hora ? new Date(l.fecha_hora).toLocaleString('es-CL') : ''}</p>
             </div>
           </div>
         </article>
@@ -656,12 +657,12 @@
 
       btnBorrar.disabled = true;
       try {
-        await eliminarUsuario(userId);
+        await eliminarUsuario(userId, sesion.id);
         if (String(inputUsuarioEditId.value) === String(userId)) {
           resetearFormularioUsuario();
         }
         avisoTexto(`Usuario "${nombreUsr}" eliminado correctamente.`, 'success');
-        await cargarProfesoresYChat();
+        await Promise.all([cargarProfesoresYChat(), cargarLogs()]);
         dibujarListaUsuariosAdmin();
       } catch (err) {
         avisoTexto(err.message || 'No se pudo eliminar el usuario.', 'error');
@@ -682,7 +683,7 @@
       btnGuardarUsuario.disabled = true;
       try {
         if (editId) {
-          const actualizado = await actualizarUsuario({ id: Number(editId), nombre, rut, rol, cargo, escuela, password });
+          const actualizado = await actualizarUsuario({ id: Number(editId), nombre, rut, rol, cargo, escuela, password, actor_id: sesion.id });
           if (Number(actualizado.id) === Number(sesion.id)) {
             const nuevaSesion = { ...sesion, ...actualizado };
             sessionStorage.setItem('sesionAiep', JSON.stringify(nuevaSesion));
@@ -690,11 +691,11 @@
           avisoTexto(`Usuario "${actualizado.nombre}" actualizado correctamente.`, 'success');
           resetearFormularioUsuario();
         } else {
-          const creado = await crearUsuario({ nombre, rut, rol, cargo, escuela, password });
+          const creado = await crearUsuario({ nombre, rut, rol, cargo, escuela, password, actor_id: sesion.id });
           avisoTexto(`Usuario "${creado.nombre}" creado correctamente con rol ${rolLegible(creado.rol)}.`, 'success');
           resetearFormularioUsuario();
         }
-        await cargarProfesoresYChat();
+        await Promise.all([cargarProfesoresYChat(), cargarLogs()]);
         dibujarListaUsuariosAdmin();
       } catch (err) {
         avisoTexto(err.message || 'No se pudo guardar el usuario.', 'error');

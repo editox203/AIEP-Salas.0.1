@@ -94,13 +94,14 @@ export default async function handler(req, res) {
           return res.status(405).json({ error: 'Método no permitido para crear_usuario.' });
         }
 
-        const { nombre, rut, rol, cargo, escuela, password } = req.body || {};
+        const { nombre, rut, rol, cargo, escuela, password, actor_id } = req.body || {};
         const nombreLimpio = String(nombre || '').trim();
         const rutLimpio = String(rut || '').trim();
         const rolLimpio = String(rol || 'user').trim();
         const cargoLimpio = String(cargo || '').trim() || null;
         const escuelaLimpia = String(escuela || '').trim() || null;
         const claveLimpia = String(password || '').trim() || 'Aiep2026!';
+        const actorId = Number(actor_id) || null;
 
         if (!nombreLimpio || !rutLimpio) {
           return res.status(400).json({ error: 'Nombre y RUT son obligatorios.' });
@@ -130,6 +131,16 @@ export default async function handler(req, res) {
         const creado = await llamarSupabase('/usuarios', 'POST', nuevoRegistro);
         const usuarioObj = Array.isArray(creado) ? creado[0] : creado;
         const { password: _omitida, ...usuarioSeguro } = usuarioObj || {};
+
+        try {
+          await llamarSupabase('/historial_logs', 'POST', {
+            usuario_id: actorId || usuarioSeguro.id || null,
+            accion: 'CREAR_USUARIO',
+            ticket_id: null,
+            detalles: `Usuario creado: ${nombreLimpio} (RUT: ${rutLimpio}, Rol: ${rolLimpio})`
+          });
+        } catch (_) {}
+
         return res.status(201).json(usuarioSeguro);
       }
 
@@ -138,7 +149,7 @@ export default async function handler(req, res) {
           return res.status(405).json({ error: 'Método no permitido para actualizar_usuario.' });
         }
 
-        const { id, nombre, rut, rol, cargo, escuela, password } = req.body || {};
+        const { id, nombre, rut, rol, cargo, escuela, password, actor_id } = req.body || {};
         const userId = Number(id);
         const nombreLimpio = String(nombre || '').trim();
         const rutLimpio = String(rut || '').trim();
@@ -146,6 +157,7 @@ export default async function handler(req, res) {
         const cargoLimpio = String(cargo || '').trim() || null;
         const escuelaLimpia = String(escuela || '').trim() || null;
         const claveLimpia = String(password || '').trim();
+        const actorId = Number(actor_id) || userId;
 
         if (!userId || !nombreLimpio || !rutLimpio) {
           return res.status(400).json({ error: 'Faltan ID, nombre o RUT para actualizar el usuario.' });
@@ -180,6 +192,15 @@ export default async function handler(req, res) {
           return res.status(404).json({ error: 'Usuario no encontrado.' });
         }
 
+        try {
+          await llamarSupabase('/historial_logs', 'POST', {
+            usuario_id: actorId,
+            accion: 'ACTUALIZAR_USUARIO',
+            ticket_id: null,
+            detalles: `Usuario #${userId} actualizado: ${nombreLimpio} (RUT: ${rutLimpio}, Rol: ${rolLimpio})`
+          });
+        } catch (_) {}
+
         const { password: _omitida, ...usuarioSeguro } = usuarioObj;
         return res.status(200).json(usuarioSeguro);
       }
@@ -190,11 +211,27 @@ export default async function handler(req, res) {
         }
 
         const userId = Number(req.body?.id ?? req.query?.id);
+        const actorId = Number(req.body?.actor_id ?? req.query?.actor_id) || null;
         if (!userId) {
           return res.status(400).json({ error: 'Falta el ID del usuario a eliminar.' });
         }
 
+        const prevRows = await llamarSupabase(`/usuarios?id=eq.${userId}&select=id,nombre,rut,rol`);
+        const prevUsr = Array.isArray(prevRows) && prevRows[0] ? prevRows[0] : null;
+
         await llamarSupabase(`/usuarios?id=eq.${userId}`, 'DELETE');
+
+        try {
+          await llamarSupabase('/historial_logs', 'POST', {
+            usuario_id: actorId,
+            accion: 'ELIMINAR_USUARIO',
+            ticket_id: null,
+            detalles: prevUsr
+              ? `Usuario eliminado: ${prevUsr.nombre} (ID #${userId}, RUT: ${prevUsr.rut || '-'})`
+              : `Usuario #${userId} eliminado`
+          });
+        } catch (_) {}
+
         return res.status(200).json({ ok: true, id: userId });
       }
 
