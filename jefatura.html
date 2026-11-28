@@ -16,13 +16,13 @@
     <div class="heading">
       <div class="eyebrow">Panel Administrativo</div>
       <h1>Revisión de Administración</h1>
-      <p>Navega por pestañas para resolver tickets, ver el calendario de hoy y reservas de mañana, exportar PDF con gráficos e IA, usar el chat privado o revisar logs.</p>
+      <p>Navega por pestañas para resolver tickets por categoría, ver el calendario de hoy y reservas de mañana, exportar PDF con gráficos e IA, usar el chat privado o revisar logs.</p>
     </div>
 
     <div id="aviso" class="notice" role="status" hidden></div>
 
     <nav class="tabs" role="tablist" aria-label="Secciones Administración">
-      <button type="button" class="tab-btn active" data-tab="tab-tickets">Tickets y Sala Final</button>
+      <button type="button" class="tab-btn active" data-tab="tab-tickets">Tickets por Categoría</button>
       <button type="button" class="tab-btn" data-tab="tab-salas-reserva">Calendario y Reserva Mañana</button>
       <button type="button" class="tab-btn" data-tab="tab-reportes-ia">Reporte PDF e IA</button>
       <button type="button" class="tab-btn" data-tab="tab-chat">Chat privado</button>
@@ -30,8 +30,15 @@
     </nav>
 
     <section id="tab-tickets" class="tab-panel">
-      <h2 class="section-title">Tickets derivados</h2>
-      <div id="bandeja-jefatura" class="tickets"><div class="empty">Cargando casos…</div></div>
+      <h2 class="section-title">Tickets divididos por categoría de sala</h2>
+      <div id="filtros-categoria-tickets" class="log-filters">
+        <button type="button" class="log-filter-btn active" data-filtro-cat="ALL">Todas</button>
+        <button type="button" class="log-filter-btn" data-filtro-cat="autocat">Autocat</button>
+        <button type="button" class="log-filter-btn" data-filtro-cat="laboratorios de pc">Laboratorios de PC</button>
+        <button type="button" class="log-filter-btn" data-filtro-cat="laboratorios">Laboratorios</button>
+        <button type="button" class="log-filter-btn" data-filtro-cat="estetica">Estética</button>
+      </div>
+      <div id="bandeja-jefatura" class="log-groups"><div class="empty">Cargando casos…</div></div>
     </section>
 
     <section id="tab-salas-reserva" class="panel tab-panel" hidden>
@@ -129,8 +136,19 @@
     </section>
 
     <section id="tab-logs" class="panel tab-panel" hidden>
-      <h2>Historial de logs</h2>
-      <div id="lista-logs" class="tickets"><div class="empty">Cargando logs…</div></div>
+      <div class="cal-toolbar">
+        <h2 style="margin:0;">Historial de logs por acción</h2>
+        <button type="button" class="button secondary" id="btn-refrescar-logs">Actualizar logs</button>
+      </div>
+      <div id="filtros-logs" class="log-filters">
+        <button type="button" class="log-filter-btn active" data-filtro-accion="ALL">Todos</button>
+        <button type="button" class="log-filter-btn" data-filtro-accion="CREAR_TICKET">Crear ticket</button>
+        <button type="button" class="log-filter-btn" data-filtro-accion="DERIVAR_TICKET">Derivar</button>
+        <button type="button" class="log-filter-btn" data-filtro-accion="APROBAR_TICKET">Aprobar</button>
+        <button type="button" class="log-filter-btn" data-filtro-accion="RECHAZAR_TICKET">Rechazar</button>
+        <button type="button" class="log-filter-btn" data-filtro-accion="OTROS">Otros</button>
+      </div>
+      <div id="lista-logs" class="log-groups"><div class="empty">Cargando logs…</div></div>
     </section>
   </main>
 
@@ -159,6 +177,7 @@
     });
 
     const bandeja = document.querySelector('#bandeja-jefatura');
+    const filtrosCatEl = document.querySelector('#filtros-categoria-tickets');
     const contenedorCalendario = document.querySelector('#calendario-salas');
     const fechasCalendario = document.querySelector('#fechas-calendario');
     const selectReservaSala = document.querySelector('#reserva-sala');
@@ -171,6 +190,7 @@
     const cajaMensajes = document.querySelector('#chat-mensajes');
     const contenedorReportes = document.querySelector('#tabla-reportes');
     const contenedorLogs = document.querySelector('#lista-logs');
+    const filtrosLogsEl = document.querySelector('#filtros-logs');
     const selectorPeriodo = document.querySelector('#selector-periodo');
     const aviso = document.querySelector('#aviso');
     const conexion = document.querySelector('#conexion');
@@ -183,11 +203,125 @@
     let logsCache = [];
     let contactosCache = [];
     let contactoActivoId = '';
+    let filtroLogActual = 'ALL';
+    let filtroCatActual = 'ALL';
 
     const esc = valor => String(valor ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const iniciales = nombre => String(nombre || 'U').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase() || 'U';
     const rolLegible = rol => rol === 'admin' ? 'Coordinación' : rol === 'superadmin' ? 'Jefatura / Admin' : 'Docente';
     const etiquetas = { pendiente_administracion: 'Pendiente de decisión', aprobado: 'Aprobado', rechazado: 'Rechazado' };
+
+    const CATEGORIAS_BASE = [
+      { key: 'autocat', label: 'Autocat' },
+      { key: 'laboratorios de pc', label: 'Laboratorios de PC' },
+      { key: 'laboratorios', label: 'Laboratorios' },
+      { key: 'estetica', label: 'Estética' }
+    ];
+
+    function normalizarCategoria(rawCat) {
+      const c = String(rawCat || '').trim().toLowerCase();
+      if (!c) return 'laboratorios';
+      if (c.includes('autocat') || c.includes('autocad')) return 'autocat';
+      if (c.includes('pc') || c.includes('computacion')) return 'laboratorios de pc';
+      if (c.includes('estetica') || c.includes('estética')) return 'estetica';
+      if (c.includes('laboratorio')) return 'laboratorios';
+      return c;
+    }
+
+    function obtenerCategoriaTicket(t) {
+      const raw = t.sala_preferida?.categoria || t.sala_actual?.categoria || t.sala_final?.categoria || '';
+      return normalizarCategoria(raw);
+    }
+
+    function etiquetaCategoria(cat) {
+      const encontrada = CATEGORIAS_BASE.find(c => c.key === cat);
+      if (encontrada) return encontrada.label;
+      return cat ? cat.charAt(0).toUpperCase() + cat.slice(1) : 'General';
+    }
+
+    const ACCIONES_CONOCIDAS = [
+      { key: 'CREAR_TICKET', titulo: 'Crear ticket', badgeClass: 'open' },
+      { key: 'DERIVAR_TICKET', titulo: 'Derivar a Administración', badgeClass: 'escalated' },
+      { key: 'APROBAR_TICKET', titulo: 'Aprobar ticket', badgeClass: 'accepted' },
+      { key: 'RECHAZAR_TICKET', titulo: 'Rechazar ticket', badgeClass: 'rejected' }
+    ];
+
+    function categoriaLog(accion) {
+      const a = String(accion || '').toUpperCase();
+      if (ACCIONES_CONOCIDAS.some(x => x.key === a)) return a;
+      return 'OTROS';
+    }
+
+    function metaCategoriaLog(cat) {
+      return ACCIONES_CONOCIDAS.find(x => x.key === cat) || { key: 'OTROS', titulo: 'Otras acciones', badgeClass: '' };
+    }
+
+    function tarjetaLog(l) {
+      return `
+        <article class="ticket">
+          <div class="ticket-top">
+            <div>
+              <h3>${esc(l.accion)} · Ticket #${esc(l.ticket_id ?? '-')}</h3>
+              <p>${esc(l.detalles || '')}</p>
+              <p class="muted">Por: ${esc(l.usuario?.nombre ?? `Usuario #${l.usuario_id}`)} · ${l.fecha_hora ? new Date(l.fecha_hora).toLocaleString('es-CL') : ''}</p>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function dibujarLogs() {
+      if (!logsCache.length) {
+        contenedorLogs.innerHTML = '<div class="empty">No hay logs registrados.</div>';
+        return;
+      }
+
+      const grupos = new Map();
+      for (const acc of ACCIONES_CONOCIDAS) {
+        grupos.set(acc.key, []);
+      }
+      grupos.set('OTROS', []);
+
+      for (const l of logsCache) {
+        const cat = categoriaLog(l.accion);
+        grupos.get(cat).push(l);
+      }
+
+      const keysADibujar = filtroLogActual === 'ALL'
+        ? [...grupos.keys()].filter(k => grupos.get(k).length > 0)
+        : [filtroLogActual];
+
+      if (!keysADibujar.length || !grupos.get(keysADibujar[0])?.length) {
+        contenedorLogs.innerHTML = '<div class="empty">No hay logs en esta categoría.</div>';
+        return;
+      }
+
+      contenedorLogs.innerHTML = keysADibujar.map(cat => {
+        const meta = metaCategoriaLog(cat);
+        const items = grupos.get(cat) || [];
+        return `
+          <section class="log-group">
+            <div class="log-group-head">
+              <h3>${esc(meta.titulo)}</h3>
+              <span class="badge ${esc(meta.badgeClass)}">${items.length} registro${items.length === 1 ? '' : 's'}</span>
+            </div>
+            <div class="tickets">
+              ${items.length ? items.map(tarjetaLog).join('') : '<div class="empty">Sin registros en esta categoría.</div>'}
+            </div>
+          </section>
+        `;
+      }).join('');
+    }
+
+    filtrosLogsEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-filtro-accion]');
+      if (!btn) return;
+      filtroLogActual = btn.dataset.filtroAccion;
+      filtrosLogsEl.querySelectorAll('.log-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+      dibujarLogs();
+    });
+
+    document.querySelector('#btn-refrescar-logs').addEventListener('click', cargarLogs);
 
     function avisoTexto(texto, tipo = '') {
       aviso.className = `notice ${tipo}`;
@@ -210,7 +344,7 @@
             <div>
               <h3>Expediente #${esc(t.id)}</h3>
               <p><strong>Motivo:</strong> ${esc(t.motivo)}</p>
-              <p class="muted">Bloque: ${esc(t.bloque || '-')} · Sala actual: ${esc(t.sala_actual?.numero_sala || t.sala_actual_id || '-')} · Preferida: ${esc(t.sala_preferida?.numero_sala || t.sala_preferida_id || '-')}</p>
+              <p class="muted">Docente: ${esc(t.docente?.nombre || `ID ${t.usuario_id}`)} · Bloque: ${esc(t.bloque || '-')} · Sala actual: ${esc(t.sala_actual?.numero_sala || t.sala_actual_id || '-')} · Preferida: ${esc(t.sala_preferida?.numero_sala || t.sala_preferida_id || '-')}</p>
             </div>
             <span class="badge ${esc(t.estado)}">${esc(etiquetas[t.estado] || t.estado)}</span>
           </div>
@@ -233,12 +367,51 @@
         seleccionesSalaFinal.set(String(sel.dataset.salaSelect), sel.value);
       });
 
-      bandeja.innerHTML = [...tickets.values()]
+      const visibles = [...tickets.values()]
         .filter(t => estadosVisibles.has(t.estado))
-        .sort((a,b) => new Date(b.fecha_creacion) - new Date(a.fecha_creacion))
-        .map(tarjeta)
-        .join('') || '<div class="empty">No hay casos derivados.</div>';
+        .sort((a,b) => new Date(b.fecha_creacion) - new Date(a.fecha_creacion));
+
+      if (!visibles.length) {
+        bandeja.innerHTML = '<div class="empty">No hay casos derivados.</div>';
+        return;
+      }
+
+      const grupos = new Map();
+      for (const c of CATEGORIAS_BASE) grupos.set(c.key, []);
+      for (const t of visibles) {
+        const cat = obtenerCategoriaTicket(t);
+        if (!grupos.has(cat)) grupos.set(cat, []);
+        grupos.get(cat).push(t);
+      }
+
+      const keys = filtroCatActual === 'ALL'
+        ? [...grupos.keys()].filter(k => (grupos.get(k) || []).length > 0)
+        : [filtroCatActual];
+
+      const items = keys.map(k => ({ key: k, list: grupos.get(k) || [] })).filter(g => g.list.length > 0);
+      if (!items.length) {
+        bandeja.innerHTML = '<div class="empty">No hay casos en esta categoría.</div>';
+        return;
+      }
+
+      bandeja.innerHTML = items.map(g => `
+        <section class="log-group">
+          <div class="log-group-head">
+            <h3>${esc(etiquetaCategoria(g.key))}</h3>
+            <span class="badge escalated">${g.list.length} caso${g.list.length === 1 ? '' : 's'}</span>
+          </div>
+          <div class="tickets">${g.list.map(tarjeta).join('')}</div>
+        </section>
+      `).join('');
     }
+
+    filtrosCatEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-filtro-cat]');
+      if (!btn) return;
+      filtroCatActual = btn.dataset.filtroCat;
+      filtrosCatEl.querySelectorAll('.log-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+      dibujar();
+    });
 
     bandeja.addEventListener('change', e => {
       const sel = e.target.closest('[data-sala-select]');
@@ -422,7 +595,7 @@
                 <h3>Sala ${esc(s.numero_sala)}</h3>
                 <span class="badge ${s.disponible_hoy ? 'aprobado' : 'rechazado'}">${s.disponible_hoy ? 'Libre hoy' : 'Ocupada hoy'}</span>
               </div>
-              <p class="small" style="margin:0;">${esc(s.categoria || 'General')} · ${esc(s.sede || 'AIEP')}</p>
+              <p class="small" style="margin:0;">${esc(etiquetaCategoria(normalizarCategoria(s.categoria)))} · ${esc(s.sede || 'AIEP')}</p>
               <div>
                 <div class="cal-section-label">Hoy (${esc(data.hoy)})</div>
                 <div class="tickets" style="gap:6px;">${hoyHtml}</div>
@@ -502,23 +675,9 @@
 
     async function cargarLogs() {
       try {
-        const logs = await obtenerLogs(30);
+        const logs = await obtenerLogs(50);
         logsCache = Array.isArray(logs) ? logs : [];
-        if (!logsCache.length) {
-          contenedorLogs.innerHTML = '<div class="empty">No hay logs registrados.</div>';
-          return;
-        }
-        contenedorLogs.innerHTML = logsCache.map(l => `
-          <article class="ticket">
-            <div class="ticket-top">
-              <div>
-                <h3>${esc(l.accion)} · Ticket #${esc(l.ticket_id ?? '-')}</h3>
-                <p>${esc(l.detalles || '')}</p>
-                <p class="muted">Por: ${esc(l.usuario?.nombre ?? `Usuario #${l.usuario_id}`)} · ${l.fecha_hora ? new Date(l.fecha_hora).toLocaleString('es-CL') : ''}</p>
-              </div>
-            </div>
-          </article>
-        `).join('');
+        dibujarLogs();
       } catch (e) {
         contenedorLogs.innerHTML = `<div class="empty">Error: ${esc(e.message)}</div>`;
       }

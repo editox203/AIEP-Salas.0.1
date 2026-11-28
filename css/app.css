@@ -216,6 +216,109 @@ body {
   gap: 12px;
 }
 
+/* Clases ordenadas por día (Hoy / Mañana) */
+.agenda-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.agenda-day-box {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 15px;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.agenda-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.agenda-day-head h3 {
+  margin: 0;
+  font: 700 15px Manrope, sans-serif;
+}
+
+.clase-item {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px 13px;
+  display: grid;
+  gap: 6px;
+}
+
+.clase-hora {
+  font: 700 13px Manrope, sans-serif;
+  color: var(--blue);
+}
+
+.clase-meta {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+/* Agrupaciones y filtros (Logs por acción y Tickets por categoría) */
+.log-filters {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.log-filter-btn {
+  appearance: none;
+  border: 1px solid #d9deea;
+  background: #f8fafc;
+  color: #38445a;
+  border-radius: 8px;
+  padding: 6px 11px;
+  font: 600 12px 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.log-filter-btn.active {
+  background: var(--blue);
+  color: #fff;
+  border-color: var(--blue);
+}
+
+.log-groups {
+  display: grid;
+  gap: 18px;
+}
+
+.log-group {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 15px;
+  background: #fafbfe;
+}
+
+.log-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.log-group-head h3 {
+  margin: 0;
+  font: 700 14px Manrope, sans-serif;
+}
+
 /* Calendario Hoy vs Mañana */
 .cal-toolbar {
   display: flex;
@@ -290,7 +393,7 @@ body {
   color: #1e428a;
 }
 
-/* Chat privado estilo WhatsApp (lista por persona + conversación) */
+/* Chat privado estilo WhatsApp */
 .wsp-layout {
   display: grid;
   grid-template-columns: 265px 1fr;
@@ -635,6 +738,12 @@ body {
   line-height: 1.5;
 }
 
+@media (max-width: 720px) {
+  .agenda-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 680px) {
   .wsp-layout {
     grid-template-columns: 1fr;
@@ -658,7 +767,9 @@ body {
   }
   .panel,
   .ticket,
-  .cal-card {
+  .cal-card,
+  .log-group,
+  .agenda-day-box {
     padding: 15px;
   }
   .ticket-top {

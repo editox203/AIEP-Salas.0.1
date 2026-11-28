@@ -12,18 +12,25 @@
     <button class="button secondary" id="btn-salir" style="padding:4px 10px;font-size:12px;">Salir</button>
   </header>
   <main class="wrap">
-    <div class="heading"><div class="eyebrow">Bandeja de entrada</div><h1>Solicitudes de sala</h1><p>Revisa los tickets, deriva a Administración, consulta el calendario y usa el chat privado.</p></div>
+    <div class="heading"><div class="eyebrow">Bandeja de entrada</div><h1>Solicitudes de sala</h1><p>Revisa los tickets divididos por categoría de sala, deriva a Administración, consulta el calendario y usa el chat privado.</p></div>
     <div id="aviso" class="notice" role="status" hidden></div>
 
     <nav class="tabs" role="tablist" aria-label="Secciones Coordinación">
-      <button type="button" class="tab-btn active" data-tab="tab-tickets">Tickets</button>
+      <button type="button" class="tab-btn active" data-tab="tab-tickets">Tickets por Categoría</button>
       <button type="button" class="tab-btn" data-tab="tab-calendario">Calendario Hoy / Mañana</button>
       <button type="button" class="tab-btn" data-tab="tab-chat">Chat privado</button>
     </nav>
 
     <section id="tab-tickets" class="tab-panel">
-      <h2 class="section-title">Todos los tickets</h2>
-      <div id="bandeja-coordinacion" class="tickets"><div class="empty">Cargando tickets…</div></div>
+      <h2 class="section-title">Tickets por categoría de sala</h2>
+      <div id="filtros-categoria-tickets" class="log-filters">
+        <button type="button" class="log-filter-btn active" data-filtro-cat="ALL">Todas</button>
+        <button type="button" class="log-filter-btn" data-filtro-cat="autocat">Autocat</button>
+        <button type="button" class="log-filter-btn" data-filtro-cat="laboratorios de pc">Laboratorios de PC</button>
+        <button type="button" class="log-filter-btn" data-filtro-cat="laboratorios">Laboratorios</button>
+        <button type="button" class="log-filter-btn" data-filtro-cat="estetica">Estética</button>
+      </div>
+      <div id="bandeja-coordinacion" class="log-groups"><div class="empty">Cargando tickets…</div></div>
     </section>
 
     <section id="tab-calendario" class="panel tab-panel" hidden>
@@ -91,6 +98,7 @@
     });
 
     const bandeja = document.querySelector('#bandeja-coordinacion');
+    const filtrosCatEl = document.querySelector('#filtros-categoria-tickets');
     const contenedorCalendario = document.querySelector('#calendario-salas');
     const fechasCalendario = document.querySelector('#fechas-calendario');
     const listaContactosEl = document.querySelector('#lista-contactos');
@@ -104,21 +112,91 @@
     const tickets = new Map();
     let contactosCache = [];
     let contactoActivoId = '';
+    let filtroCatActual = 'ALL';
 
     const esc = valor => String(valor ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const iniciales = nombre => String(nombre || 'U').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase() || 'U';
     const rolLegible = rol => rol === 'admin' ? 'Coordinación' : rol === 'superadmin' ? 'Jefatura / Admin' : 'Docente';
     const etiquetas = { pendiente_coordinacion: 'Abierto', pendiente_administracion: 'Derivado a Admin', aprobado: 'Aprobado', rechazado: 'Rechazado' };
 
+    const CATEGORIAS_BASE = [
+      { key: 'autocat', label: 'Autocat' },
+      { key: 'laboratorios de pc', label: 'Laboratorios de PC' },
+      { key: 'laboratorios', label: 'Laboratorios' },
+      { key: 'estetica', label: 'Estética' }
+    ];
+
+    function normalizarCategoria(rawCat) {
+      const c = String(rawCat || '').trim().toLowerCase();
+      if (!c) return 'laboratorios';
+      if (c.includes('autocat') || c.includes('autocad')) return 'autocat';
+      if (c.includes('pc') || c.includes('computacion')) return 'laboratorios de pc';
+      if (c.includes('estetica') || c.includes('estética')) return 'estetica';
+      if (c.includes('laboratorio')) return 'laboratorios';
+      return c;
+    }
+
+    function obtenerCategoriaTicket(t) {
+      const raw = t.sala_preferida?.categoria || t.sala_actual?.categoria || t.sala_final?.categoria || '';
+      return normalizarCategoria(raw);
+    }
+
+    function etiquetaCategoria(cat) {
+      const encontrada = CATEGORIAS_BASE.find(c => c.key === cat);
+      if (encontrada) return encontrada.label;
+      return cat ? cat.charAt(0).toUpperCase() + cat.slice(1) : 'General';
+    }
+
     function avisoTexto(texto, tipo = '') { aviso.className = `notice ${tipo}`; aviso.textContent = texto; aviso.hidden = !texto; }
 
     function tarjeta(t) {
-      return `<article class="ticket" id="coord-${esc(t.id)}"><div class="ticket-top"><div><h3>Ticket #${esc(t.id)}</h3><p><strong>Motivo:</strong> ${esc(t.motivo)}</p><p class="muted">Docente ID: ${esc(t.usuario_id)} · Bloque: ${esc(t.bloque)}</p></div><span class="badge ${esc(t.estado)}">${esc(etiquetas[t.estado] || t.estado)}</span></div>${t.estado === 'pendiente_coordinacion' ? `<div class="button-row"><button class="button" data-derivar="${esc(t.id)}">Derivar a Administración</button></div>` : ''}</article>`;
+      const catLabel = etiquetaCategoria(obtenerCategoriaTicket(t));
+      return `<article class="ticket" id="coord-${esc(t.id)}"><div class="ticket-top"><div><h3>Ticket #${esc(t.id)} · ${esc(catLabel)}</h3><p><strong>Motivo:</strong> ${esc(t.motivo)}</p><p class="muted">Docente: ${esc(t.docente?.nombre || `ID ${t.usuario_id}`)} · Bloque: ${esc(t.bloque || '-')}</p></div><span class="badge ${esc(t.estado)}">${esc(etiquetas[t.estado] || t.estado)}</span></div>${t.estado === 'pendiente_coordinacion' ? `<div class="button-row"><button class="button" data-derivar="${esc(t.id)}">Derivar a Administración</button></div>` : ''}</article>`;
     }
 
     function dibujar() {
-      bandeja.innerHTML = [...tickets.values()].sort((a,b) => new Date(b.fecha_creacion) - new Date(a.fecha_creacion)).map(tarjeta).join('') || '<div class="empty">No hay tickets por mostrar.</div>';
+      const ordenados = [...tickets.values()].sort((a,b) => new Date(b.fecha_creacion) - new Date(a.fecha_creacion));
+      if (!ordenados.length) {
+        bandeja.innerHTML = '<div class="empty">No hay tickets por mostrar.</div>';
+        return;
+      }
+
+      const grupos = new Map();
+      for (const c of CATEGORIAS_BASE) grupos.set(c.key, []);
+      for (const t of ordenados) {
+        const cat = obtenerCategoriaTicket(t);
+        if (!grupos.has(cat)) grupos.set(cat, []);
+        grupos.get(cat).push(t);
+      }
+
+      const keys = filtroCatActual === 'ALL'
+        ? [...grupos.keys()].filter(k => (grupos.get(k) || []).length > 0)
+        : [filtroCatActual];
+
+      const items = keys.map(k => ({ key: k, list: grupos.get(k) || [] })).filter(g => g.list.length > 0);
+      if (!items.length) {
+        bandeja.innerHTML = '<div class="empty">No hay tickets en esta categoría.</div>';
+        return;
+      }
+
+      bandeja.innerHTML = items.map(g => `
+        <section class="log-group">
+          <div class="log-group-head">
+            <h3>${esc(etiquetaCategoria(g.key))}</h3>
+            <span class="badge open">${g.list.length} ticket${g.list.length === 1 ? '' : 's'}</span>
+          </div>
+          <div class="tickets">${g.list.map(tarjeta).join('')}</div>
+        </section>
+      `).join('');
     }
+
+    filtrosCatEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-filtro-cat]');
+      if (!btn) return;
+      filtroCatActual = btn.dataset.filtroCat;
+      filtrosCatEl.querySelectorAll('.log-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+      dibujar();
+    });
 
     function guardar(t) { tickets.set(String(t.id), t); dibujar(); }
 
@@ -261,7 +339,7 @@
                 <h3>Sala ${esc(s.numero_sala)}</h3>
                 <span class="badge ${s.disponible_hoy ? 'aprobado' : 'rechazado'}">${s.disponible_hoy ? 'Libre hoy' : 'Ocupada hoy'}</span>
               </div>
-              <p class="small" style="margin:0;">${esc(s.categoria || 'General')} · ${esc(s.sede || 'AIEP')}</p>
+              <p class="small" style="margin:0;">${esc(etiquetaCategoria(normalizarCategoria(s.categoria)))} · ${esc(s.sede || 'AIEP')}</p>
               <div>
                 <div class="cal-section-label">Hoy (${esc(data.hoy)})</div>
                 <div class="tickets" style="gap:6px;">${hoyHtml}</div>

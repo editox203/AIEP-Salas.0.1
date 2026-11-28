@@ -11,17 +11,44 @@
     <button class="button secondary" id="btn-salir" style="padding:4px 10px;font-size:12px;">Salir</button>
   </header>
   <main class="wrap">
-    <div class="heading"><div class="eyebrow">Portal Docente</div><h1 id="titulo-docente">Hola, Docente</h1><p>Gestiona tus solicitudes, consulta el calendario y usa el chat privado.</p></div>
+    <div class="heading"><div class="eyebrow">Portal Docente</div><h1 id="titulo-docente">Hola, Docente</h1><p>Revisa tus clases de hoy y mañana, gestiona tus solicitudes y usa el chat privado.</p></div>
     <div id="aviso" class="notice" role="status" hidden></div>
 
     <nav class="tabs" role="tablist" aria-label="Secciones Docente">
-      <button type="button" class="tab-btn active" data-tab="tab-solicitud">Nueva solicitud</button>
-      <button type="button" class="tab-btn" data-tab="tab-calendario">Calendario Hoy / Mañana</button>
+      <button type="button" class="tab-btn active" data-tab="tab-mis-clases">Mis clases (Hoy / Mañana)</button>
+      <button type="button" class="tab-btn" data-tab="tab-solicitud">Nueva solicitud</button>
+      <button type="button" class="tab-btn" data-tab="tab-calendario">Calendario Salas</button>
       <button type="button" class="tab-btn" data-tab="tab-mis-tickets">Mis solicitudes</button>
       <button type="button" class="tab-btn" data-tab="tab-chat">Chat privado</button>
     </nav>
 
-    <section id="tab-solicitud" class="panel tab-panel">
+    <section id="tab-mis-clases" class="panel tab-panel">
+      <div class="cal-toolbar">
+        <div>
+          <h2 style="margin:0;">Clases asignadas · Hoy y Mañana</h2>
+          <p class="small" id="fechas-mis-clases" style="margin:4px 0 0;">Ordenadas cronológicamente por bloque horario.</p>
+        </div>
+        <button type="button" class="button secondary" id="btn-refrescar-clases">Actualizar clases</button>
+      </div>
+      <div class="agenda-columns">
+        <div class="agenda-day-box">
+          <div class="agenda-day-head">
+            <h3>Hoy</h3>
+            <span class="badge open" id="fecha-hoy-badge">--</span>
+          </div>
+          <div id="clases-hoy" class="tickets"><div class="empty">Cargando clases de hoy…</div></div>
+        </div>
+        <div class="agenda-day-box">
+          <div class="agenda-day-head">
+            <h3>Mañana</h3>
+            <span class="badge escalated" id="fecha-manana-badge">--</span>
+          </div>
+          <div id="clases-manana" class="tickets"><div class="empty">Cargando clases de mañana…</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-solicitud" class="panel tab-panel" hidden>
       <h2>Crear ticket</h2>
       <form id="form-docente">
         <div class="field">
@@ -116,6 +143,11 @@
     const contenedorCalendario = document.querySelector('#calendario-salas');
     const fechasCalendario = document.querySelector('#fechas-calendario');
     const selectHorario = document.querySelector('#horario-asignado');
+    const clasesHoyEl = document.querySelector('#clases-hoy');
+    const clasesMananaEl = document.querySelector('#clases-manana');
+    const fechaHoyBadge = document.querySelector('#fecha-hoy-badge');
+    const fechaMananaBadge = document.querySelector('#fecha-manana-badge');
+    const fechasMisClasesEl = document.querySelector('#fechas-mis-clases');
     const listaContactosEl = document.querySelector('#lista-contactos');
     const buscarContactoEl = document.querySelector('#buscar-contacto');
     const chatAvatarActivo = document.querySelector('#chat-avatar-activo');
@@ -135,7 +167,76 @@
     const rolLegible = rol => rol === 'admin' ? 'Coordinación' : rol === 'superadmin' ? 'Jefatura / Admin' : 'Docente';
     const etiquetas = { pendiente_coordinacion: 'Abierto (Pendiente Coordinación)', pendiente_administracion: 'Derivado a Administración', aprobado: 'Aprobado', rechazado: 'Rechazado' };
 
+    function fechaChileOffset(offsetDias = 0) {
+      const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Santiago' }));
+      d.setDate(d.getDate() + offsetDias);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
     function mostrarAviso(texto, tipo = '') { aviso.className = `notice ${tipo}`; aviso.textContent = texto; aviso.hidden = !texto; }
+
+    function aplicarHorarioAFormulario(h) {
+      if (!h) return;
+      document.querySelector('#sala').value = h.sala_id ?? h.numero_sala ?? '';
+      if (h.fecha) document.querySelector('#fecha-necesitada').value = String(h.fecha).slice(0, 10);
+      if (h.hora_inicio) document.querySelector('#hora-inicio').value = String(h.hora_inicio).slice(0, 8);
+      if (h.hora_fin) document.querySelector('#hora-fin').value = String(h.hora_fin).slice(0, 8);
+      if (h.hora_inicio) document.querySelector('#bloque').value = String(h.hora_inicio).slice(0, 5);
+    }
+
+    function renderListaClases(items, vacioTexto) {
+      if (!items.length) return `<div class="empty">${esc(vacioTexto)}</div>`;
+      return items.map((h, idx) => {
+        const inicio = String(h.hora_inicio || '').slice(0, 5);
+        const fin = String(h.hora_fin || '').slice(0, 5);
+        const salaTxt = h.numero_sala || h.sala?.numero_sala || `Sala #${h.sala_id}`;
+        const sedeTxt = h.sede || h.sala?.sede || 'AIEP';
+        const nrcTxt = h.nrc ? ` · NRC ${h.nrc}` : '';
+        return `
+          <div class="clase-item">
+            <div class="clase-hora">${esc(inicio)} - ${esc(fin)} · Sala ${esc(salaTxt)}</div>
+            <div class="clase-meta">${esc(sedeTxt)}${esc(nrcTxt)}</div>
+            <div class="button-row" style="margin-top:4px;">
+              <button type="button" class="button secondary" style="padding:6px 10px;font-size:12px;" data-solicitar-clase="${esc(h._idx ?? idx)}">Solicitar reasignación</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function dibujarMisClasesHoyManana() {
+      const hoyStr = fechaChileOffset(0);
+      const mananaStr = fechaChileOffset(1);
+      fechaHoyBadge.textContent = hoyStr;
+      fechaMananaBadge.textContent = mananaStr;
+      fechasMisClasesEl.textContent = `Hoy: ${hoyStr} · Mañana: ${mananaStr} (ordenados de más temprano a más tarde)`;
+
+      const conIndice = horariosDocente.map((h, idx) => ({ ...h, _idx: idx }));
+      const ordenHora = (a, b) => String(a.hora_inicio || '').localeCompare(String(b.hora_inicio || ''));
+
+      const hoyClases = conIndice
+        .filter(h => String(h.fecha || '').slice(0, 10) === hoyStr)
+        .sort(ordenHora);
+
+      const mananaClases = conIndice
+        .filter(h => String(h.fecha || '').slice(0, 10) === mananaStr)
+        .sort(ordenHora);
+
+      clasesHoyEl.innerHTML = renderListaClases(hoyClases, 'No tienes clases asignadas para hoy.');
+      clasesMananaEl.innerHTML = renderListaClases(mananaClases, 'No tienes clases asignadas para mañana.');
+    }
+
+    document.querySelector('#tab-mis-clases').addEventListener('click', e => {
+      const btn = e.target.closest('[data-solicitar-clase]');
+      if (!btn) return;
+      const h = horariosDocente[Number(btn.dataset.solicitarClase)];
+      if (!h) return;
+      aplicarHorarioAFormulario(h);
+      document.querySelector('[data-tab="tab-solicitud"]').click();
+      mostrarAviso(`Clase precargada en el formulario (${h.numero_sala || h.sala_id} · ${String(h.hora_inicio || '').slice(0, 5)}).`, 'success');
+    });
+
+    document.querySelector('#btn-refrescar-clases').addEventListener('click', cargarHorarios);
 
     function tarjeta(t) {
       return `<article class="ticket" id="ticket-${esc(t.id)}"><div class="ticket-top"><div><h3>Ticket #${esc(t.id)}</h3><p><strong>Motivo:</strong> ${esc(t.motivo)}</p><p class="muted">Bloque: ${esc(t.bloque)} · Fecha: ${t.fecha_creacion ? new Date(t.fecha_creacion).toLocaleString('es-CL') : ''}</p></div><span class="badge ${esc(t.estado)}">${esc(etiquetas[t.estado] || t.estado)}</span></div>${t.mensaje_admin ? `<p><strong>Respuesta Admin:</strong> ${esc(t.mensaje_admin)}</p>` : ''}</article>`;
@@ -268,21 +369,15 @@
         horariosDocente = Array.isArray(data) ? data : [];
         selectHorario.innerHTML = '<option value="">-- Selecciona un horario asignado --</option>' +
           horariosDocente.map((h, idx) => `<option value="${idx}">${esc(h.numero_sala || h.sala_id)} · ${esc(h.fecha || '')} (${esc(h.hora_inicio || '')} - ${esc(h.hora_fin || '')})</option>`).join('');
+        dibujarMisClasesHoyManana();
       } catch (e) {
-        console.warn('No se pudieron autocompletar horarios:', e.message);
+        clasesHoyEl.innerHTML = `<div class="empty">Error: ${esc(e.message)}</div>`;
+        clasesMananaEl.innerHTML = `<div class="empty">Error: ${esc(e.message)}</div>`;
       }
     }
 
     selectHorario.addEventListener('change', () => {
-      const h = horariosDocente[Number(selectHorario.value)];
-      if (!h) return;
-      document.querySelector('#sala').value = h.sala_id ?? h.numero_sala ?? '';
-      if (h.fecha) document.querySelector('#fecha-necesitada').value = String(h.fecha).slice(0, 10);
-      if (h.hora_inicio) document.querySelector('#hora-inicio').value = String(h.hora_inicio).slice(0, 8);
-      if (h.hora_fin) document.querySelector('#hora-fin').value = String(h.hora_fin).slice(0, 8);
-      if (!document.querySelector('#bloque').value && h.hora_inicio) {
-        document.querySelector('#bloque').value = String(h.hora_inicio).slice(0, 5);
-      }
+      aplicarHorarioAFormulario(horariosDocente[Number(selectHorario.value)]);
     });
 
     async function cargarCalendario() {
@@ -356,7 +451,7 @@
         if (creado) guardarTicket(creado);
         form.reset();
         mostrarAviso('Ticket enviado correctamente.', 'success');
-        await cargarCalendario();
+        await Promise.all([cargarCalendario(), cargarHorarios()]);
       } catch (error) { mostrarAviso(error.message || 'No se pudo enviar el ticket.', 'error'); }
       finally { boton.disabled = false; }
     });
