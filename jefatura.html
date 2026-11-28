@@ -16,13 +16,14 @@
     <div class="heading">
       <div class="eyebrow">Panel Administrativo</div>
       <h1>Revisión de Administración</h1>
-      <p>Navega por pestañas para resolver tickets por categoría, ver el calendario de hoy y reservas de mañana, exportar PDF con gráficos e IA, usar el chat privado o revisar logs.</p>
+      <p>Navega por pestañas para resolver tickets por categoría, crear usuarios, ver el calendario de hoy y reservas de mañana, exportar PDF con gráficos e IA, usar el chat privado o revisar logs.</p>
     </div>
 
     <div id="aviso" class="notice" role="status" hidden></div>
 
     <nav class="tabs" role="tablist" aria-label="Secciones Administración">
       <button type="button" class="tab-btn active" data-tab="tab-tickets">Tickets por Categoría</button>
+      <button type="button" class="tab-btn" data-tab="tab-usuarios">Crear Usuario</button>
       <button type="button" class="tab-btn" data-tab="tab-salas-reserva">Calendario y Reserva Mañana</button>
       <button type="button" class="tab-btn" data-tab="tab-reportes-ia">Reporte PDF e IA</button>
       <button type="button" class="tab-btn" data-tab="tab-chat">Chat privado</button>
@@ -39,6 +40,42 @@
         <button type="button" class="log-filter-btn" data-filtro-cat="estetica">Estética</button>
       </div>
       <div id="bandeja-jefatura" class="log-groups"><div class="empty">Cargando casos…</div></div>
+    </section>
+
+    <section id="tab-usuarios" class="panel tab-panel" hidden>
+      <h2>Crear nuevo usuario</h2>
+      <form id="form-crear-usuario" style="margin-bottom: 24px;">
+        <div class="field">
+          <label for="usuario-nombre">Nombre completo</label>
+          <input id="usuario-nombre" type="text" placeholder="Ej: Francisca Rojas Soto" required>
+        </div>
+        <div class="field">
+          <label for="usuario-rut">RUT</label>
+          <input id="usuario-rut" type="text" placeholder="Ej: 18765432-1" required>
+        </div>
+        <div class="field">
+          <label for="usuario-rol">Rol del sistema</label>
+          <select id="usuario-rol" required>
+            <option value="user">Docente (user)</option>
+            <option value="admin">Coordinación (admin)</option>
+            <option value="superadmin">Jefatura / Admin (superadmin)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="usuario-cargo">Cargo / Área (opcional)</label>
+          <input id="usuario-cargo" type="text" placeholder="Ej: Docente Laboratorio / Coordinación Sede Ejército">
+        </div>
+        <div class="button-row">
+          <button class="button" type="submit" id="btn-guardar-usuario">Registrar usuario</button>
+          <button class="button secondary" type="reset">Limpiar</button>
+        </div>
+      </form>
+
+      <div class="cal-toolbar">
+        <h2 style="margin:0;">Usuarios registrados</h2>
+        <button type="button" class="button secondary" id="btn-refrescar-usuarios">Actualizar lista</button>
+      </div>
+      <div id="lista-usuarios-admin" class="tickets"><div class="empty">Cargando usuarios…</div></div>
     </section>
 
     <section id="tab-salas-reserva" class="panel tab-panel" hidden>
@@ -140,6 +177,40 @@
         <h2 style="margin:0;">Historial de logs por acción</h2>
         <button type="button" class="button secondary" id="btn-refrescar-logs">Actualizar logs</button>
       </div>
+
+      <div class="google-search-wrap" role="search" aria-label="Buscador de logs por fecha">
+        <div class="google-search-bar">
+          <svg class="google-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.35" y2="16.35"></line>
+          </svg>
+          <input
+            id="buscador-logs-texto"
+            class="google-search-input"
+            type="search"
+            placeholder="Buscar log por fecha (ej: 28-11-2026, 2026-11) o detalle…"
+            autocomplete="off"
+          >
+          <span class="google-search-divider" aria-hidden="true"></span>
+          <input
+            id="buscador-logs-fecha"
+            class="google-search-date"
+            type="date"
+            title="Filtrar por día exacto"
+            aria-label="Seleccionar fecha exacta de log"
+          >
+          <button
+            type="button"
+            id="btn-limpiar-busqueda-logs"
+            class="google-search-clear"
+            title="Limpiar búsqueda"
+            aria-label="Limpiar búsqueda"
+            hidden
+          >&times;</button>
+        </div>
+        <div id="estado-busqueda-logs" class="google-search-hint">Escribe una fecha (DD-MM-AAAA / AAAA-MM-DD) o elige un día en el calendario.</div>
+      </div>
+
       <div id="filtros-logs" class="log-filters">
         <button type="button" class="log-filter-btn active" data-filtro-accion="ALL">Todos</button>
         <button type="button" class="log-filter-btn" data-filtro-accion="CREAR_TICKET">Crear ticket</button>
@@ -156,7 +227,7 @@
     import {
       verificarAcceso, cerrarSesion, obtenerTickets, resolverTicketAdmin,
       generarReporteIA, obtenerCalendarioSalas, reservarSalaManana,
-      obtenerReportes, obtenerLogs, obtenerUsuarios,
+      obtenerReportes, obtenerLogs, obtenerUsuarios, crearUsuario,
       obtenerMensajesPrivados, enviarMensajePrivado
     } from './js/supabase-ajax.js';
     import { escucharTiempoReal } from './js/supabase-socket.js';
@@ -173,11 +244,15 @@
         tabBtns.forEach(b => b.classList.toggle('active', b === btn));
         tabPanels.forEach(p => { p.hidden = p.id !== btn.dataset.tab; });
         if (btn.dataset.tab === 'tab-chat') cargarMensajes();
+        if (btn.dataset.tab === 'tab-usuarios') dibujarListaUsuariosAdmin();
       });
     });
 
     const bandeja = document.querySelector('#bandeja-jefatura');
     const filtrosCatEl = document.querySelector('#filtros-categoria-tickets');
+    const formCrearUsuario = document.querySelector('#form-crear-usuario');
+    const btnGuardarUsuario = document.querySelector('#btn-guardar-usuario');
+    const listaUsuariosAdminEl = document.querySelector('#lista-usuarios-admin');
     const contenedorCalendario = document.querySelector('#calendario-salas');
     const fechasCalendario = document.querySelector('#fechas-calendario');
     const selectReservaSala = document.querySelector('#reserva-sala');
@@ -191,6 +266,10 @@
     const contenedorReportes = document.querySelector('#tabla-reportes');
     const contenedorLogs = document.querySelector('#lista-logs');
     const filtrosLogsEl = document.querySelector('#filtros-logs');
+    const buscadorLogsTextoEl = document.querySelector('#buscador-logs-texto');
+    const buscadorLogsFechaEl = document.querySelector('#buscador-logs-fecha');
+    const btnLimpiarBusquedaLogs = document.querySelector('#btn-limpiar-busqueda-logs');
+    const estadoBusquedaLogsEl = document.querySelector('#estado-busqueda-logs');
     const selectorPeriodo = document.querySelector('#selector-periodo');
     const aviso = document.querySelector('#aviso');
     const conexion = document.querySelector('#conexion');
@@ -201,6 +280,7 @@
     let salasCache = [];
     let reportesCache = [];
     let logsCache = [];
+    let usuariosCache = [];
     let contactosCache = [];
     let contactoActivoId = '';
     let filtroLogActual = 'ALL';
@@ -209,6 +289,7 @@
     const esc = valor => String(valor ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const iniciales = nombre => String(nombre || 'U').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase() || 'U';
     const rolLegible = rol => rol === 'admin' ? 'Coordinación' : rol === 'superadmin' ? 'Jefatura / Admin' : 'Docente';
+    const badgeRolClase = rol => rol === 'superadmin' ? 'escalated' : rol === 'admin' ? 'open' : 'accepted';
     const etiquetas = { pendiente_administracion: 'Pendiente de decisión', aprobado: 'Aprobado', rechazado: 'Rechazado' };
 
     const CATEGORIAS_BASE = [
@@ -256,6 +337,38 @@
       return ACCIONES_CONOCIDAS.find(x => x.key === cat) || { key: 'OTROS', titulo: 'Otras acciones', badgeClass: '' };
     }
 
+    function fechaLogIsoChile(fechaHora) {
+      if (!fechaHora) return '';
+      const d = new Date(fechaHora);
+      if (Number.isNaN(d.getTime())) return String(fechaHora).slice(0, 10);
+      const local = new Date(d.toLocaleString('en-US', { timeZone: 'America/Santiago' }));
+      return `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`;
+    }
+
+    function coincideBusquedaLog(l, queryTexto, fechaExacta) {
+      const iso = fechaLogIsoChile(l.fecha_hora);
+      if (fechaExacta && iso !== fechaExacta) return false;
+      if (!queryTexto) return true;
+
+      const [yyyy, mm, dd] = iso ? iso.split('-') : ['', '', ''];
+      const dmyGuion = iso ? `${dd}-${mm}-${yyyy}` : '';
+      const dmySlash = iso ? `${dd}/${mm}/${yyyy}` : '';
+      const fechaLocal = l.fecha_hora ? new Date(l.fecha_hora).toLocaleString('es-CL') : '';
+
+      const corpus = [
+        iso,
+        dmyGuion,
+        dmySlash,
+        fechaLocal,
+        l.accion,
+        l.detalles,
+        l.ticket_id ? `ticket #${l.ticket_id}` : '',
+        l.usuario?.nombre
+      ].join(' ').toLowerCase();
+
+      return corpus.includes(queryTexto);
+    }
+
     function tarjetaLog(l) {
       return `
         <article class="ticket">
@@ -271,8 +384,25 @@
     }
 
     function dibujarLogs() {
+      const queryTexto = buscadorLogsTextoEl.value.trim().toLowerCase();
+      const fechaExacta = buscadorLogsFechaEl.value;
+      const hayFiltroBusqueda = Boolean(queryTexto || fechaExacta);
+      btnLimpiarBusquedaLogs.hidden = !hayFiltroBusqueda;
+
       if (!logsCache.length) {
         contenedorLogs.innerHTML = '<div class="empty">No hay logs registrados.</div>';
+        estadoBusquedaLogsEl.textContent = 'Sin registros en la base de datos.';
+        return;
+      }
+
+      const filtradosPorBusqueda = logsCache.filter(l => coincideBusquedaLog(l, queryTexto, fechaExacta));
+
+      estadoBusquedaLogsEl.textContent = hayFiltroBusqueda
+        ? `Mostrando ${filtradosPorBusqueda.length} de ${logsCache.length} registro${logsCache.length === 1 ? '' : 's'} para la búsqueda.`
+        : 'Escribe una fecha (DD-MM-AAAA / AAAA-MM-DD) o elige un día en el calendario.';
+
+      if (!filtradosPorBusqueda.length) {
+        contenedorLogs.innerHTML = '<div class="empty">No se encontraron logs para la fecha o búsqueda ingresada.</div>';
         return;
       }
 
@@ -282,7 +412,7 @@
       }
       grupos.set('OTROS', []);
 
-      for (const l of logsCache) {
+      for (const l of filtradosPorBusqueda) {
         const cat = categoriaLog(l.accion);
         grupos.get(cat).push(l);
       }
@@ -292,7 +422,7 @@
         : [filtroLogActual];
 
       if (!keysADibujar.length || !grupos.get(keysADibujar[0])?.length) {
-        contenedorLogs.innerHTML = '<div class="empty">No hay logs en esta categoría.</div>';
+        contenedorLogs.innerHTML = '<div class="empty">No hay logs en esta categoría con la fecha seleccionada.</div>';
         return;
       }
 
@@ -312,6 +442,15 @@
         `;
       }).join('');
     }
+
+    buscadorLogsTextoEl.addEventListener('input', dibujarLogs);
+    buscadorLogsFechaEl.addEventListener('change', dibujarLogs);
+    btnLimpiarBusquedaLogs.addEventListener('click', () => {
+      buscadorLogsTextoEl.value = '';
+      buscadorLogsFechaEl.value = '';
+      dibujarLogs();
+      buscadorLogsTextoEl.focus();
+    });
 
     filtrosLogsEl.addEventListener('click', e => {
       const btn = e.target.closest('[data-filtro-accion]');
@@ -425,6 +564,50 @@
       dibujar();
     }
 
+    function dibujarListaUsuariosAdmin() {
+      if (!usuariosCache.length) {
+        listaUsuariosAdminEl.innerHTML = '<div class="empty">No hay usuarios registrados.</div>';
+        return;
+      }
+      listaUsuariosAdminEl.innerHTML = usuariosCache.map(u => `
+        <article class="ticket">
+          <div class="ticket-top">
+            <div>
+              <h3>${esc(u.nombre)}</h3>
+              <p class="muted">RUT: ${esc(u.rut || '-')} · ID: #${esc(u.id)}${u.cargo ? ` · Cargo: ${esc(u.cargo)}` : ''}</p>
+            </div>
+            <span class="badge ${esc(badgeRolClase(u.rol))}">${esc(rolLegible(u.rol))}</span>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    formCrearUsuario.addEventListener('submit', async e => {
+      e.preventDefault();
+      const nombre = document.querySelector('#usuario-nombre').value.trim();
+      const rut = document.querySelector('#usuario-rut').value.trim();
+      const rol = document.querySelector('#usuario-rol').value;
+      const cargo = document.querySelector('#usuario-cargo').value.trim();
+
+      btnGuardarUsuario.disabled = true;
+      try {
+        const creado = await crearUsuario({ nombre, rut, rol, cargo });
+        avisoTexto(`Usuario "${creado.nombre}" creado correctamente con rol ${rolLegible(creado.rol)}.`, 'success');
+        formCrearUsuario.reset();
+        await cargarProfesoresYChat();
+        dibujarListaUsuariosAdmin();
+      } catch (err) {
+        avisoTexto(err.message || 'No se pudo registrar el usuario.', 'error');
+      } finally {
+        btnGuardarUsuario.disabled = false;
+      }
+    });
+
+    document.querySelector('#btn-refrescar-usuarios').addEventListener('click', async () => {
+      await cargarProfesoresYChat();
+      dibujarListaUsuariosAdmin();
+    });
+
     function actualizarCabeceraChat() {
       const persona = contactosCache.find(u => String(u.id) === String(contactoActivoId));
       if (!persona) {
@@ -469,6 +652,7 @@
       try {
         const usuarios = await obtenerUsuarios();
         const lista = Array.isArray(usuarios) ? usuarios : [];
+        usuariosCache = lista;
         const docentes = lista.filter(u => u.rol === 'user');
         const candidatos = docentes.length ? docentes : lista;
 
@@ -484,6 +668,7 @@
         }
         dibujarContactos();
         actualizarCabeceraChat();
+        dibujarListaUsuariosAdmin();
       } catch (e) {
         if (!selectReservaProfesor.options.length) {
           selectReservaProfesor.innerHTML = `<option value="${esc(sesion.id)}">${esc(sesion.nombre)}</option>`;

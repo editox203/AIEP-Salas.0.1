@@ -56,6 +56,27 @@ export function obtenerUsuarios() {
   return llamarAPI('usuarios');
 }
 
+export function crearUsuario(payload) {
+  const nombre = String(payload?.nombre || '').trim();
+  const rut = String(payload?.rut || '').trim();
+  const rol = String(payload?.rol || 'user').trim();
+  const cargo = String(payload?.cargo || '').trim();
+  const password = String(payload?.password || '').trim();
+
+  if (!nombre || !rut) {
+    return Promise.reject(new Error('Nombre y RUT son obligatorios.'));
+  }
+
+  const body = { nombre, rut, rol };
+  if (cargo) body.cargo = cargo;
+  if (password) body.password = password;
+
+  return llamarAPI('crear_usuario', {
+    method: 'POST',
+    body
+  });
+}
+
 export function obtenerMensajesPrivados(usuarioId, otroUsuarioId = '') {
   const otro = otroUsuarioId ? `&otro_usuario_id=${encodeURIComponent(otroUsuarioId)}` : '';
   return llamarAPI('mensajes_privados', {

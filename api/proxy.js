@@ -89,6 +89,52 @@ export default async function handler(req, res) {
         return res.status(200).json(usuarios || []);
       }
 
+      case 'crear_usuario': {
+        if (req.method !== 'POST') {
+          return res.status(405).json({ error: 'Método no permitido para crear_usuario.' });
+        }
+
+        const { nombre, rut, rol, cargo, escuela, password } = req.body || {};
+        const nombreLimpio = String(nombre || '').trim();
+        const rutLimpio = String(rut || '').trim();
+        const rolLimpio = String(rol || 'user').trim();
+        const cargoLimpio = String(cargo || '').trim() || null;
+        const escuelaLimpia = String(escuela || '').trim() || null;
+        const claveLimpia = String(password || '').trim() || 'Aiep2026!';
+
+        if (!nombreLimpio || !rutLimpio) {
+          return res.status(400).json({ error: 'Nombre y RUT son obligatorios.' });
+        }
+
+        const rolesPermitidos = new Set(['user', 'admin', 'superadmin']);
+        if (!rolesPermitidos.has(rolLimpio)) {
+          return res.status(400).json({ error: 'Rol no válido. Usa user, admin o superadmin.' });
+        }
+
+        const existentes = await llamarSupabase(
+          `/usuarios?rut=eq.${encodeURIComponent(rutLimpio)}&select=id,rut`
+        );
+        if (Array.isArray(existentes) && existentes.length > 0) {
+          return res.status(409).json({ error: `Ya existe un usuario registrado con el RUT ${rutLimpio}.` });
+        }
+
+        const nuevoRegistro = {
+          nombre: nombreLimpio,
+          rut: rutLimpio,
+          rol: rolLimpio,
+          cargo: cargoLimpio,
+          escuela: escuelaLimpia,
+          password: claveLimpia
+        };
+
+        const creado = await llamarSupabase('/usuarios', 'POST', nuevoRegistro);
+        const usuarioObj = Array.isArray(creado) ? creado[0] : creado;
+
+        // Excluir password de la respuesta
+        const { password: _omitida, ...usuarioSeguro } = usuarioObj || {};
+        return res.status(201).json(usuarioSeguro);
+      }
+
       case 'mensajes_privados': {
         const usuarioId = Number(req.query.usuario_id);
         const otroUsuarioId = req.query.otro_usuario_id ? Number(req.query.otro_usuario_id) : null;
