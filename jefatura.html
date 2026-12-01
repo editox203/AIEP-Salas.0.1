@@ -944,7 +944,7 @@
         const filas = await obtenerReportes(periodo);
         reportesCache = Array.isArray(filas) ? filas : [];
         if (!reportesCache.length) {
-          contenedorReportes.innerHTML = '<div class="empty">Sin registros de reporte para este periodo.</div>';
+          contenedorReportes.innerHTML = `<div class="empty">Sin registros de reporte ${esc(periodo)} para el periodo actual.</div>`;
           return;
         }
         contenedorReportes.innerHTML = reportesCache.map(r => `

@@ -524,6 +524,15 @@ export default async function handler(req, res) {
       case 'reportes': {
         const periodo = (req.query.periodo || 'diario').toLowerCase();
         const fechaHoy = obtenerFechaChile(0);
+        const [anioStr, mesStr] = fechaHoy.split('-');
+        const anioActual = Number(anioStr);
+        const mesActual = Number(mesStr);
+
+        const refDate = new Date(`${fechaHoy}T12:00:00Z`);
+        const dayNum = refDate.getUTCDay() || 7;
+        refDate.setUTCDate(refDate.getUTCDate() + 4 - dayNum);
+        const yearStart = new Date(Date.UTC(refDate.getUTCFullYear(), 0, 1));
+        const semanaActual = Math.ceil((((refDate - yearStart) / 86400000) + 1) / 7);
 
         try {
           await llamarSupabase('/rpc/rotar_reportes_por_periodo', 'POST', {
@@ -532,11 +541,12 @@ export default async function handler(req, res) {
         } catch (_) {}
 
         const tablaMap = {
-          diario: '/reporte_diario?select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=fecha.desc',
-          semanal: '/reporte_semanal?select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=anio.desc,semana.desc',
-          mensual: '/reporte_mensual?select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=anio.desc,mes.desc',
-          anual: '/reporte_anual?select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=anio.desc'
+          diario: `/reporte_diario?fecha=eq.${encodeURIComponent(fechaHoy)}&select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=sala_id.asc`,
+          semanal: `/reporte_semanal?anio=eq.${anioActual}&semana=eq.${semanaActual}&select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=sala_id.asc`,
+          mensual: `/reporte_mensual?anio=eq.${anioActual}&mes=eq.${mesActual}&select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=sala_id.asc`,
+          anual: `/reporte_anual?anio=eq.${anioActual}&select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=sala_id.asc`
         };
+
         const endpoint = tablaMap[periodo] || tablaMap.diario;
         const datos = await llamarSupabase(endpoint);
         return res.status(200).json(datos || []);
