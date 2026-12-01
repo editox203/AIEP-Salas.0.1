@@ -523,6 +523,14 @@ export default async function handler(req, res) {
 
       case 'reportes': {
         const periodo = (req.query.periodo || 'diario').toLowerCase();
+        const fechaHoy = obtenerFechaChile(0);
+
+        try {
+          await llamarSupabase('/rpc/rotar_reportes_por_periodo', 'POST', {
+            p_fecha: fechaHoy
+          });
+        } catch (_) {}
+
         const tablaMap = {
           diario: '/reporte_diario?select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=fecha.desc',
           semanal: '/reporte_semanal?select=*,sala:salas!sala_id(numero_sala,sede),usuario:usuarios!usuario_id(nombre)&order=anio.desc,semana.desc',
